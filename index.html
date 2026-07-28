@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jump Dash - เกมกระโดดหลบสิ่งกีดขวาง</title>
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+    font-family: 'Segoe UI', 'Trebuchet MS', -apple-system, sans-serif;
+    color: #f1f5f9;
+  }
+
+  .game-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    padding: 20px;
+  }
+
+  h1 {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    background: linear-gradient(90deg, #38bdf8, #a78bfa);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .hud {
+    display: flex;
+    gap: 24px;
+    width: 100%;
+    max-width: 800px;
+    justify-content: space-between;
+    font-size: 16px;
+    font-weight: 600;
+    padding: 0 4px;
+  }
+
+  .hud .score-box {
+    background: rgba(255,255,255,0.06);
+    padding: 8px 16px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+
+  .hud .score-box span {
+    color: #38bdf8;
+  }
+
+  .canvas-container {
+    position: relative;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.06);
+  }
+
+  canvas {
+    display: block;
+    background: linear-gradient(180deg, #1e293b 0%, #334155 100%);
+    touch-action: manipulation;
+  }
+
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: rgba(15, 23, 42, 0.78);
+    backdrop-filter: blur(3px);
+    text-align: center;
+    padding: 20px;
+  }
+
+  .overlay.hidden {
+    display: none;
+  }
+
+  .overlay h2 {
+    font-size: 26px;
+    font-weight: 700;
+  }
+
+  .overlay p {
+    font-size: 15px;
+    color: #cbd5e1;
+    max-width: 320px;
+    line-height: 1.5;
+  }
+
+  .btn {
+    margin-top: 6px;
+    padding: 12px 32px;
+    font-size: 16px;
+    font-weight: 700;
+    color: #0f172a;
+    background: linear-gradient(90deg, #38bdf8, #818cf8);
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    box-shadow: 0 8px 20px rgba(56, 189, 248, 0.35);
+  }
+
+  .btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 26px rgba(56, 189, 248, 0.45);
+  }
+
+  .btn:active {
+    transform: translateY(0px) scale(0.98);
+  }
+
+  .final-score {
+    font-size: 40px;
+    font-weight: 800;
+    color: #fbbf24;
+  }
+
+  .hint {
+    font-size: 13px;
+    color: #94a3b8;
+  }
+
+  .new-record {
+    color: #4ade80;
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 0.5px;
+  }
+</style>
+</head>
+<body>
+
+<div class="game-wrapper">
+  <h1>🦖 JUMP DASH</h1>
+
+  <div class="hud">
+    <div class="score-box">คะแนน: <span id="score">0</span></div>
+    <div class="score-box">สูงสุด: <span id="highscore">0</span></div>
+  </div>
+
+  <div class="canvas-container">
+    <canvas id="gameCanvas" width="800" height="300"></canvas>
+
+    <div id="startOverlay" class="overlay">
+      <h2>พร้อมกระโดดหรือยัง?</h2>
+      <p>กด Spacebar, ปุ่มลูกศรขึ้น หรือแตะที่หน้าจอเพื่อกระโดดหลบสิ่งกีดขวาง ความเร็วจะเพิ่มขึ้นเรื่อยๆ ตามคะแนน</p>
+      <button class="btn" id="startBtn">เริ่มเกม</button>
+    </div>
+
+    <div id="gameOverOverlay" class="overlay hidden">
+      <h2>Game Over 💥</h2>
+      <div class="final-score" id="finalScore">0</div>
+      <div class="new-record hidden" id="newRecord">🎉 สถิติใหม่!</div>
+      <button class="btn" id="restartBtn">เล่นอีกครั้ง</button>
+      <p class="hint">Spacebar หรือคลิกก็เริ่มใหม่ได้เช่นกัน</p>
+    </div>
+  </div>
+
+  <p class="hint">Spacebar / ↑ / คลิกหน้าจอ = กระโดด</p>
+</div>
+
+<script>
+(function () {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width;
+  const H = canvas.height;
+
+  const scoreEl = document.getElementById('score');
+  const highscoreEl = document.getElementById('highscore');
+  const startOverlay = document.getElementById('startOverlay');
+  const gameOverOverlay = document.getElementById('gameOverOverlay');
+  const finalScoreEl = document.getElementById('finalScore');
+  const newRecordEl = document.getElementById('newRecord');
+  const startBtn = document.getElementById('startBtn');
+  const restartBtn = document.getElementById('restartBtn');
+
+  const GROUND_Y = H - 40;
+
+  let highScore = parseInt(localStorage.getItem('jumpDashHighScore') || '0', 10);
+  highscoreEl.textContent = highScore;
+
+  let state = 'idle'; // idle, playing, over
+  let score = 0;
+  let speed = 6;
+  let baseSpeed = 6;
+  let frame = 0;
+  let obstacles = [];
+  let particles = [];
+  let groundOffset = 0;
+  let animId = null;
+
+  const player = {
+    x: 90,
+    y: GROUND_Y - 40,
+    w: 34,
+    h: 40,
+    vy: 0,
+    jumping: false,
+    legPhase: 0
+  };
+
+  const GRAVITY = 0.85;
+  const JUMP_FORCE = -15.5;
+
+  function resetGame() {
+    score = 0;
+    speed = baseSpeed;
+    frame = 0;
+    obstacles = [];
+    particles = [];
+    player.y = GROUND_Y - player.h;
+    player.vy = 0;
+    player.jumping = false;
+    scoreEl.textContent = '0';
+  }
+
+  function spawnObstacle() {
+    const types = [
+      { w: 20, h: 40, color: '#f87171', type: 'block' },
+      { w: 34, h: 24, color: '#fb923c', type: 'wide' },
+      { w: 18, h: 55, color: '#c084fc', type: 'tall' }
+    ];
+    const t = types[Math.floor(Math.random() * types.length)];
+    const isFlying = Math.random() < 0.22 && score > 8;
+    obstacles.push({
+      x: W + 20,
+      y: isFlying ? GROUND_Y - t.h - 55 : GROUND_Y - t.h,
+      w: t.w,
+      h: t.h,
+      color: t.color,
+      flying: isFlying,
+      passed: false
+    });
+  }
+
+  function spawnParticles(x, y) {
+    for (let i = 0; i < 14; i++) {
+      particles.push({
+        x, y,
+        vx: (Math.random() - 0.5) * 8,
+        vy: (Math.random() - 1) * 8,
+        life: 30 + Math.random() * 10,
+        color: Math.random() > 0.5 ? '#f87171' : '#fbbf24'
+      });
+    }
+  }
+
+  function jump() {
+    if (state === 'idle') {
+      startGame();
+      return;
+    }
+    if (state === 'over') {
+      restartGame();
+      return;
+    }
+    if (state === 'playing' && !player.jumping) {
+      player.vy = JUMP_FORCE;
+      player.jumping = true;
+    }
+  }
+
+  function startGame() {
+    state = 'playing';
+    startOverlay.classList.add('hidden');
+    gameOverOverlay.classList.add('hidden');
+    resetGame();
+    loop();
+  }
+
+  function restartGame() {
+    cancelAnimationFrame(animId);
+    startGame();
+  }
+
+  function endGame() {
+    state = 'over';
+    spawnParticles(player.x + player.w / 2, player.y + player.h / 2);
+    const finalScore = Math.floor(score);
+    let isRecord = false;
+    if (finalScore > highScore) {
+      highScore = finalScore;
+      localStorage.setItem('jumpDashHighScore', String(highScore));
+      highscoreEl.textContent = highScore;
+      isRecord = true;
+    }
+    finalScoreEl.textContent = finalScore;
+    newRecordEl.classList.toggle('hidden', !isRecord);
+    setTimeout(() => {
+      gameOverOverlay.classList.remove('hidden');
+    }, 400);
+  }
+
+  function update() {
+    frame++;
+
+    // difficulty scaling
+    speed = baseSpeed + Math.floor(score / 15) * 0.6;
+    if (speed > 16) speed = 16;
+
+    // score
+    score += speed * 0.02;
+    scoreEl.textContent = Math.floor(score);
+
+    // player physics
+    player.vy += GRAVITY;
+    player.y += player.vy;
+    if (player.y > GROUND_Y - player.h) {
+      player.y = GROUND_Y - player.h;
+      player.vy = 0;
+      player.jumping = false;
+    }
+    if (!player.jumping) {
+      player.legPhase += 0.35;
+    }
+
+    // ground scroll
+    groundOffset -= speed;
+    if (groundOffset <= -40) groundOffset = 0;
+
+    // spawn obstacles
+    const spawnInterval = Math.max(55, 95 - Math.floor(score / 3));
+    if (frame % spawnInterval === 0) {
+      spawnObstacle();
+    }
+
+    // move obstacles & collision
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+      const o = obstacles[i];
+      o.x -= speed;
+
+      const px = player.x + 4;
+      const py = player.y + 4;
+      const pw = player.w - 8;
+      const ph = player.h - 8;
+
+      if (
+        px < o.x + o.w &&
+        px + pw > o.x &&
+        py < o.y + o.h &&
+        py + ph > o.y
+      ) {
+        endGame();
+      }
+
+      if (o.x + o.w < 0) {
+        obstacles.splice(i, 1);
+      }
+    }
+
+    // particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.4;
+      p.life--;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+  }
+
+  function drawGround() {
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, GROUND_Y);
+    ctx.lineTo(W, GROUND_Y);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+    for (let x = groundOffset; x < W; x += 40) {
+      ctx.fillRect(x, GROUND_Y + 8, 20, 3);
+    }
+  }
+
+  function drawPlayer() {
+    const x = player.x;
+    const y = player.y;
+    const w = player.w;
+    const h = player.h;
+
+    ctx.save();
+    ctx.fillStyle = '#38bdf8';
+
+    // body
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h - 10, 6);
+    ctx.fill();
+
+    // head
+    ctx.beginPath();
+    ctx.roundRect(x + w - 14, y - 10, 20, 20, 5);
+    ctx.fill();
+
+    // eye
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(x + w - 2, y - 2, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // legs
+    ctx.fillStyle = '#38bdf8';
+    const legOffset = player.jumping ? 0 : Math.sin(player.legPhase) * 6;
+    ctx.fillRect(x + 4, y + h - 10, 6, 10 + Math.max(0, legOffset));
+    ctx.fillRect(x + w - 14, y + h - 10, 6, 10 + Math.max(0, -legOffset));
+
+    ctx.restore();
+  }
+
+  function drawObstacles() {
+    obstacles.forEach(o => {
+      ctx.fillStyle = o.color;
+      ctx.beginPath();
+      ctx.roundRect(o.x, o.y, o.w, o.h, 4);
+      ctx.fill();
+    });
+  }
+
+  function drawParticles() {
+    particles.forEach(p => {
+      ctx.globalAlpha = Math.max(p.life / 40, 0);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    });
+  }
+
+  function drawBackgroundDecor() {
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    for (let i = 0; i < 3; i++) {
+      const cx = ((frame * 0.4) + i * 260) % (W + 100) - 50;
+      ctx.beginPath();
+      ctx.arc(cx, 60 + i * 20, 22, 0, Math.PI * 2);
+      ctx.arc(cx + 20, 65 + i * 20, 16, 0, Math.PI * 2);
+      ctx.arc(cx - 20, 65 + i * 20, 16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, W, H);
+    drawBackgroundDecor();
+    drawGround();
+    drawObstacles();
+    drawPlayer();
+    drawParticles();
+  }
+
+  function loop() {
+    if (state === 'playing') {
+      update();
+    }
+    render();
+    if (state !== 'over' || particles.length > 0) {
+      animId = requestAnimationFrame(loop);
+    } else {
+      render();
+    }
+  }
+
+  // input handlers
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' || e.code === 'ArrowUp') {
+      e.preventDefault();
+      jump();
+    }
+  });
+
+  canvas.addEventListener('mousedown', jump);
+  canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    jump();
+  }, { passive: false });
+
+  startBtn.addEventListener('click', startGame);
+  restartBtn.addEventListener('click', restartGame);
+
+  // initial render (idle preview)
+  player.y = GROUND_Y - player.h;
+  render();
+})();
+</script>
+
+</body>
+</html>
